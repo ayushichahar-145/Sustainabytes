@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sustainabytes - Medical Waste Logistics</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>Smart Medical Waste Routing & Segregation</h1>
+        
+        <div class="form-section">
+            <h2>Log New Waste for Pickup</h2>
+            <form action="/log_waste" method="POST">
+                <input type="text" name="facility_name" placeholder="Clinic/Hospital Name" required>
+                
+                <select name="waste_category" required>
+                    <option value="" disabled selected>Select Waste Category</option>
+                    <option value="Yellow (Infectious)">Yellow (Infectious)</option>
+                    <option value="Red (Recyclable Contaminated)">Red (Recyclable Contaminated)</option>
+                    <option value="Blue (Glassware)">Blue (Glassware)</option>
+                    <option value="White (Sharps)">White (Sharps)</option>
+                </select>
+                
+                <input type="number" step="0.1" name="weight" placeholder="Weight (kg)" required>
+                <button type="submit">Submit Request</button>
+            </form>
+        </div>
+
+        <div>
+            <h2>Active Dispatch Queue</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Facility</th>
+                        <th>Category</th>
+                        <th>Weight (kg)</th>
+                        <th>Status</th>
+                        <th>Logged At</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in logs %}
+                    <tr>
+                        <td>{{ log.Request_ID }}</td>
+                        <td>{{ log.Facility_Name }}</td>
+                        <td>{{ log.Waste_Category }}</td>
+                        <td>{{ log.Weight_kg }}</td>
+                        <td>{{ log.Status }}</td>
+                        <td>{{ log.Timestamp }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: #6c757d;">No active requests. Fleet is on standby.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>
