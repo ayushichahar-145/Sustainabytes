@@ -1,183 +1,422 @@
-from flask import Flask, render_template, request, redirect, url_for
 import csv
+import json
+import math
+import mimetypes
 import os
+import tempfile
+import threading
+import uuid
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlsplit
 
-# Get absolute path of the project directory
-basedir = os.path.abspath(os.path.dirname(__file__))
-template_dir = os.path.join(basedir, 'templates')
-static_dir = os.path.join(basedir, 'static')
-data_dir = os.path.join(basedir, 'data')
 
-# Auto-create necessary folders if they are missing
-os.makedirs(template_dir, exist_ok=True)
-os.makedirs(static_dir, exist_ok=True)
-os.makedirs(data_dir, exist_ok=True)
+APP_DIR = os.path.abspath(os.path.dirname(__file__))
+PROJECT_DIR = os.path.dirname(APP_DIR)
+TEMPLATE_PATH = os.path.join(PROJECT_DIR, "templates", "index.html")
+STATIC_DIR = os.path.join(PROJECT_DIR, "statics")
+DATA_DIR = os.path.join(APP_DIR, "data")
+CSV_FILE_PATH = os.path.join(DATA_DIR, "waste_logs.csv")
+PREVIOUS_FIELDNAMES = [
+    "Request_ID",
+    "Facility_Name",
+    "Waste_Category",
+    "Weight_kg",
+    "Status",
+    "Timestamp",
+    "Location",
+    "Latitude",
+    "Longitude",
+]
+LEGACY_FIELDNAMES = PREVIOUS_FIELDNAMES[:6]
+FIELDNAMES = PREVIOUS_FIELDNAMES + [
+    "Scheduled_At",
+    "Collected_At",
+    "Updated_At",
+]
+CATEGORIES = [
+    "Yellow (Infectious)",
+    "Red (Recyclable Contaminated)",
+    "Blue (Glassware)",
+    "White (Sharps)",
+]
+DATA_LOCK = threading.Lock()
 
-# Auto-create CSV database if missing
-csv_path = os.path.join(data_dir, 'waste_logs.csv')
-if not os.path.exists(csv_path):
-    with open(csv_path, mode='w', newline='') as f:
-        writer = csv.writer(f)
-        writer.writerow(['Request_ID', 'Facility_Name', 'Waste_Category', 'Weight_kg', 'Status', 'Timestamp'])
 
-# Auto-create index.html template with Action Buttons & Segregation Guidelines Card
-html_path = os.path.join(template_dir, 'index.html')
-with open(html_path, mode='w', encoding='utf-8') as f:
-    f.write('''<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sustainabytes - Smart Medical Waste Logistics</title>
-    <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa; color: #333; margin: 0; padding: 20px; }
-        .container { max-width: 1100px; margin: 0 auto; background: #ffffff; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
-        h1 { color: #004085; font-size: 26px; margin-bottom: 5px; }
-        .subtitle { color: #6c757d; font-size: 14px; margin-bottom: 25px; }
-        .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 30px; }
-        @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
-        .card { background: #eef5ff; padding: 20px; border-radius: 8px; border-left: 5px solid #0056b3; }
-        .info-card { background: #e8f8f5; padding: 20px; border-radius: 8px; border-left: 5px solid #27ae60; }
-        form { display: flex; flex-direction: column; gap: 12px; }
-        input, select { padding: 10px; border: 1px solid #ced4da; border-radius: 4px; font-size: 14px; }
-        button.submit-btn { padding: 10px; background-color: #0056b3; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
-        button.submit-btn:hover { background-color: #004085; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; background: white; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #dee2e6; font-size: 14px; }
-        th { background-color: #f1f3f5; color: #495057; }
-        .badge-pending { background: #fff3cd; color: #856404; padding: 5px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; }
-        .badge-collected { background: #d4edda; color: #155724; padding: 5px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; }
-        .action-btn { padding: 6px 12px; background: #27ae60; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; text-decoration: none; display: inline-block; }
-        .action-btn:hover { background: #219653; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>Smart Mobile Medical-Waste Collection & Segregation System</h1>
-        <div class="subtitle">Sustainabytes Milestone | Autodesk Design Challenge (SDG 3, 12)[cite: 1]</div>
-        
-        <div class="grid">
-            <div class="card">
-                <h2>Log New Waste Pickup</h2>
-                <form action="/log_waste" method="POST">
-                    <input type="text" name="facility_name" placeholder="Clinic / Hospital Name" required>
-                    <select name="waste_category" required>
-                        <option value="" disabled selected>Select Waste Category</option>
-                        <option value="Yellow (Infectious)">Yellow (Infectious)</option>
-                        <option value="Red (Recyclable Contaminated)">Red (Recyclable Contaminated)</option>
-                        <option value="Blue (Glassware)">Blue (Glassware)</option>
-                        <option value="White (Sharps)">White (Sharps)</option>
-                    </select>
-                    <input type="number" step="0.1" name="weight" placeholder="Weight (kg)" required>
-                    <button type="submit" class="submit-btn">Submit Dispatch Request</button>
-                </form>
-            </div>
+def ensure_database():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    if not os.path.exists(CSV_FILE_PATH):
+        with open(CSV_FILE_PATH, "w", newline="", encoding="utf-8") as file:
+            csv.writer(file).writerow(FIELDNAMES)
+        return
 
-            
-        </div>
+    with open(CSV_FILE_PATH, "r", newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames == FIELDNAMES:
+            return
+        if reader.fieldnames not in (PREVIOUS_FIELDNAMES, LEGACY_FIELDNAMES):
+            actual_fields = ", ".join(reader.fieldnames or [])
+            raise ValueError(
+                "The waste log CSV has an invalid header. "
+                "Expected: %s. Found: %s."
+                % (", ".join(FIELDNAMES), actual_fields or "(empty)")
+            )
+        requests = []
+        for row in reader:
+            request = {field: row.get(field, "") or "" for field in FIELDNAMES}
+            if not request["Updated_At"]:
+                request["Updated_At"] = request["Timestamp"]
+            requests.append(request)
+    write_requests(requests)
 
-        <div>
-            <h2>Active Fleet Dispatch Queue</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Facility</th>
-                        <th>Category</th>
-                        <th>Weight (kg)</th>
-                        <th>Status</th>
-                        <th>Logged At</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for log in logs %}
-                    <tr>
-                        <td>{{ log.Request_ID }}</td>
-                        <td>{{ log.Facility_Name }}</td>
-                        <td>{{ log.Waste_Category }}</td>
-                        <td>{{ log.Weight_kg }}</td>
-                        <td>
-                            {% if log.Status == 'Pending Pickup' %}
-                                <span class="badge-pending">{{ log.Status }}</span>
-                            {% else %}
-                                <span class="badge-collected">{{ log.Status }}</span>
-                            {% endif %}
-                        </td>
-                        <td>{{ log.Timestamp }}</td>
-                        <td>
-                            {% if log.Status == 'Pending Pickup' %}
-                                <a href="/update_status/{{ log.Request_ID }}" class="action-btn">Mark Collected</a>
-                            {% else %}
-                                <span style="color: #6c757d; font-size: 12px;">Completed</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="7" style="text-align: center; color: #6c757d; padding: 20px;">No active requests. Fleet is on standby.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-</body>
-</html>''')
 
-app = Flask(__name__, template_folder=template_dir, static_folder=static_dir)
-CSV_FILE_PATH = csv_path
+def read_requests():
+    ensure_database()
+    with open(CSV_FILE_PATH, "r", newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames != FIELDNAMES:
+            actual_fields = ", ".join(reader.fieldnames or [])
+            raise ValueError(
+                "The waste log CSV has an invalid header. "
+                "Expected: %s. Found: %s."
+                % (", ".join(FIELDNAMES), actual_fields or "(empty)")
+            )
+        return list(reader)
 
-def get_waste_logs():
-    logs = []
-    if os.path.exists(CSV_FILE_PATH):
-        with open(CSV_FILE_PATH, mode='r') as file:
-            csv_reader = csv.DictReader(file)
-            for row in csv_reader:
-                logs.append(row)
-    return logs
 
-@app.route('/')
-def dashboard():
-    logs = get_waste_logs()
-    return render_template('index.html', logs=logs)
-
-@app.route('/log_waste', methods=['POST'])
-def log_waste():
-    facility_name = request.form.get('facility_name')
-    waste_category = request.form.get('waste_category')
-    weight = request.form.get('weight')
-    
-    request_id = f"REQ-{int(datetime.now().timestamp())}"
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-    
-    new_log = [request_id, facility_name, waste_category, weight, "Pending Pickup", timestamp]
-    
-    with open(CSV_FILE_PATH, mode='a', newline='') as file:
-        writer = csv.writer(file)
-        writer.writerow(new_log)
-        
-    return redirect(url_for('dashboard'))
-
-@app.route('/update_status/<request_id>')
-def update_status(request_id):
-    logs = []
-    if os.path.exists(CSV_FILE_PATH):
-        with open(CSV_FILE_PATH, mode='r') as file:
-            csv_reader = csv.DictReader(file)
-            fieldnames = csv_reader.fieldnames
-            for row in csv_reader:
-                if row['Request_ID'] == request_id:
-                    row['Status'] = 'Collected & Segregated'
-                logs.append(row)
-                
-        with open(CSV_FILE_PATH, mode='w', newline='') as file:
-            writer = csv.DictWriter(file, fieldnames=fieldnames)
+def write_requests(requests):
+    directory = os.path.dirname(CSV_FILE_PATH)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", newline="", encoding="utf-8", dir=directory, delete=False
+        ) as file:
+            temp_path = file.name
+            writer = csv.DictWriter(file, fieldnames=FIELDNAMES)
             writer.writeheader()
-            writer.writerows(logs)
-            
-    return redirect(url_for('dashboard'))
+            writer.writerows(requests)
+        os.replace(temp_path, CSV_FILE_PATH)
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
 
-if __name__ == '__main__':
-    app.run(debug=True)
+
+def validate_request_fields(payload, existing=None):
+    facility = payload.get("facility_name")
+    category = payload.get("waste_category")
+    weight_value = payload.get("weight")
+    location = payload.get("location", "")
+    scheduled_value = payload.get("scheduled_at")
+    latitude_value = payload.get("latitude", "")
+    longitude_value = payload.get("longitude", "")
+
+    if not isinstance(facility, str) or not facility.strip() or len(facility.strip()) > 120:
+        raise ValueError("Enter a facility name between 1 and 120 characters.")
+    if category not in CATEGORIES:
+        raise ValueError("Select a valid waste category.")
+    try:
+        weight = float(weight_value)
+    except (TypeError, ValueError):
+        raise ValueError("Enter a valid waste weight.") from None
+    if not math.isfinite(weight) or weight <= 0:
+        raise ValueError("Weight must be greater than zero.")
+    if (
+        not isinstance(location, str)
+        or not location.strip()
+        or len(location.strip()) > 240
+    ):
+        raise ValueError("Enter a pickup location of 1 to 240 characters.")
+    if not isinstance(scheduled_value, str):
+        raise ValueError("Choose a pickup date and time.")
+    try:
+        scheduled_at = datetime.strptime(scheduled_value, "%Y-%m-%dT%H:%M")
+    except ValueError:
+        raise ValueError("Enter a valid pickup date and time.") from None
+    scheduled_text = scheduled_at.isoformat(timespec="minutes")
+    existing_schedule = existing.get("Scheduled_At", "") if existing else ""
+    if (
+        scheduled_at < datetime.now().replace(second=0, microsecond=0)
+        and scheduled_text != existing_schedule
+    ):
+        raise ValueError("Pickup date and time cannot be in the past.")
+
+    latitude = ""
+    longitude = ""
+    latitude_present = latitude_value is not None and str(latitude_value).strip() != ""
+    longitude_present = longitude_value is not None and str(longitude_value).strip() != ""
+    if latitude_present != longitude_present:
+        raise ValueError("Latitude and longitude must be provided together.")
+    if latitude_present:
+        try:
+            latitude_number = float(latitude_value)
+            longitude_number = float(longitude_value)
+        except (TypeError, ValueError):
+            raise ValueError("Enter valid map coordinates.") from None
+        if (
+            not math.isfinite(latitude_number)
+            or not math.isfinite(longitude_number)
+            or not -90 <= latitude_number <= 90
+            or not -180 <= longitude_number <= 180
+        ):
+            raise ValueError("Map coordinates are outside valid ranges.")
+        latitude = format(latitude_number, ".6f")
+        longitude = format(longitude_number, ".6f")
+
+    return {
+        "Facility_Name": facility.strip(),
+        "Waste_Category": category,
+        "Weight_kg": format(weight, "g"),
+        "Location": location.strip(),
+        "Latitude": latitude,
+        "Longitude": longitude,
+        "Scheduled_At": scheduled_text,
+    }
+
+
+class WebsiteHandler(BaseHTTPRequestHandler):
+    server_version = "Sustainabytes/1.0"
+
+    def log_message(self, format_string, *args):
+        print("%s - %s" % (self.address_string(), format_string % args))
+
+    def send_json(self, payload, status=200):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def serve_file(self, file_path):
+        try:
+            with open(file_path, "rb") as file:
+                body = file.read()
+        except FileNotFoundError:
+            self.send_error(404, "File not found")
+            return
+        content_type = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+        if content_type.startswith("text/") or content_type in (
+            "application/javascript",
+            "application/json",
+        ):
+            content_type += "; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path = unquote(urlsplit(self.path).path)
+        if path == "/api/requests":
+            try:
+                with DATA_LOCK:
+                    requests = read_requests()
+            except (OSError, ValueError) as error:
+                self.send_json({"error": str(error)}, 500)
+                return
+            self.send_json(requests)
+            return
+        if path == "/":
+            self.serve_file(TEMPLATE_PATH)
+            return
+        if path.startswith("/statics/"):
+            relative_path = path[len("/statics/") :]
+            requested_path = os.path.abspath(
+                os.path.join(STATIC_DIR, *relative_path.split("/"))
+            )
+            if os.path.commonpath((STATIC_DIR, requested_path)) != STATIC_DIR:
+                self.send_error(404, "File not found")
+                return
+            self.serve_file(requested_path)
+            return
+        self.send_error(404, "Not found")
+
+    def read_json_body(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ValueError("Invalid request body length.") from None
+        if length <= 0 or length > 16384:
+            raise ValueError("Request body must be between 1 and 16384 bytes.")
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ValueError("Request body must contain valid JSON.") from None
+        if not isinstance(payload, dict):
+            raise ValueError("Request body must be a JSON object.")
+        return payload
+
+    def do_POST(self):
+        path = unquote(urlsplit(self.path).path)
+        if path != "/api/requests":
+            self.send_error(404, "Not found")
+            return
+        try:
+            payload = self.read_json_body()
+        except ValueError as error:
+            self.send_json({"error": str(error)}, 400)
+            return
+
+        try:
+            fields = validate_request_fields(payload)
+        except ValueError as error:
+            self.send_json({"error": str(error)}, 400)
+            return
+
+        logged_at = datetime.now().replace(second=0, microsecond=0).isoformat(
+            sep=" ", timespec="minutes"
+        )
+        new_request = {
+            "Request_ID": "REQ-" + uuid.uuid4().hex[:12].upper(),
+            **fields,
+            "Status": "Pending Pickup",
+            "Timestamp": logged_at,
+            "Collected_At": "",
+            "Updated_At": logged_at,
+        }
+        try:
+            with DATA_LOCK:
+                requests = read_requests()
+                requests.append(new_request)
+                write_requests(requests)
+        except (OSError, ValueError) as error:
+            self.send_json({"error": "Could not save pickup request: " + str(error)}, 500)
+            return
+        self.send_json(new_request, 201)
+
+    def update_request(self, request_id):
+        try:
+            payload = self.read_json_body()
+        except ValueError as error:
+            self.send_json({"error": str(error)}, 400)
+            return
+
+        try:
+            with DATA_LOCK:
+                requests = read_requests()
+                match = next(
+                    (item for item in requests if item["Request_ID"] == request_id),
+                    None,
+                )
+                if match is None:
+                    self.send_json({"error": "Pickup request not found."}, 404)
+                    return
+                try:
+                    fields = validate_request_fields(payload, existing=match)
+                except ValueError as error:
+                    self.send_json({"error": str(error)}, 400)
+                    return
+                match.update(fields)
+                match["Updated_At"] = datetime.now().replace(
+                    second=0, microsecond=0
+                ).isoformat(sep="T", timespec="minutes")
+                write_requests(requests)
+        except (OSError, ValueError, KeyError) as error:
+            self.send_json({"error": "Could not update pickup request: " + str(error)}, 500)
+            return
+        self.send_json(match)
+
+    def delete_request(self, request_id):
+        try:
+            with DATA_LOCK:
+                requests = read_requests()
+                remaining = [
+                    item for item in requests if item["Request_ID"] != request_id
+                ]
+                if len(remaining) == len(requests):
+                    self.send_json({"error": "Pickup request not found."}, 404)
+                    return
+                write_requests(remaining)
+        except (OSError, ValueError, KeyError) as error:
+            self.send_json({"error": "Could not delete pickup request: " + str(error)}, 500)
+            return
+        self.send_json({"deleted": True, "Request_ID": request_id})
+
+    def do_PUT(self):
+        path = unquote(urlsplit(self.path).path)
+        prefix = "/api/requests/"
+        if path.startswith(prefix):
+            request_id = path[len(prefix) :]
+            if request_id and "/" not in request_id:
+                self.update_request(request_id)
+                return
+        self.send_error(404, "Not found")
+
+    def do_DELETE(self):
+        path = unquote(urlsplit(self.path).path)
+        prefix = "/api/requests/"
+        if path.startswith(prefix):
+            request_id = path[len(prefix) :]
+            if request_id and "/" not in request_id:
+                self.delete_request(request_id)
+                return
+        self.send_error(404, "Not found")
+
+    def update_request_status(self, request_id, status):
+        try:
+            with DATA_LOCK:
+                requests = read_requests()
+                match = next(
+                    (item for item in requests if item["Request_ID"] == request_id),
+                    None,
+                )
+                if match is None:
+                    self.send_json({"error": "Pickup request not found."}, 404)
+                    return
+                if match["Status"] != status:
+                    match["Status"] = status
+                    changed_at = datetime.now().replace(second=0, microsecond=0).isoformat(
+                        sep="T", timespec="minutes"
+                    )
+                    match["Updated_At"] = changed_at
+                    match["Collected_At"] = changed_at if status == "Collected & Segregated" else ""
+                    write_requests(requests)
+        except (OSError, ValueError, KeyError) as error:
+            self.send_json({"error": "Could not update pickup request: " + str(error)}, 500)
+            return
+        self.send_json(match)
+
+    def do_PATCH(self):
+        path = unquote(urlsplit(self.path).path)
+        prefix = "/api/requests/"
+        if not path.startswith(prefix):
+            self.send_error(404, "Not found")
+            return
+        request_id, separator, action = path[len(prefix) :].rpartition("/")
+        if separator and request_id and "/" not in request_id:
+            statuses = {
+                "collect": "Collected & Segregated",
+                "reopen": "Pending Pickup",
+            }
+            if action in statuses:
+                self.update_request_status(request_id, statuses[action])
+                return
+        self.send_error(404, "Not found")
+
+
+def main():
+    ensure_database()
+    port = int(os.environ.get("PORT", "5000"))
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), WebsiteHandler)
+    except OSError as error:
+        raise SystemExit(
+            "Could not start Sustainabytes on port %s: %s. "
+            "Close the other app using that port or set PORT to another port."
+            % (port, error)
+        ) from error
+    print("Sustainabytes is running at http://127.0.0.1:%s" % port)
+    print("Press Ctrl+C to stop the server.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping Sustainabytes.")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

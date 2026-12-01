@@ -1,3 +1,6 @@
-Request_ID,Facility_Name,Waste_Category,Weight_kg,Status,Timestamp
-REQ-1793533993,city hospital,Blue (Glassware),66,Collected & Segregated,2026-11-01 17:23
-REQ-1793542303,Kailash,Yellow (Infectious),22,Collected & Segregated,2026-11-01 19:41
+Request_ID,Facility_Name,Waste_Category,Weight_kg,Status,Timestamp,Location,Latitude,Longitude,Scheduled_At,Collected_At,Updated_At
+REQ-1793533993,city hospital,Blue (Glassware),66,Collected & Segregated,2026-11-01 17:23,,,,,,2026-11-01 17:23
+REQ-1793542303,Kailash,Yellow (Infectious),22,Collected & Segregated,2026-11-01 19:41,,,,,,2026-11-01 19:41
+REQ-1793558451,Kailash,Blue (Glassware),76,Collected & Segregated,2026-11-02 00:10,,,,,,2026-11-02 00:10
+REQ-1793558713,Kailash,White (Sharps),56,Collected & Segregated,2026-11-02 00:15,,,,,,2026-11-02 00:15
+REQ-1794119699,Kailash,Blue (Glassware),67,Collected & Segregated,2026-11-08 12:04,,,,,,2026-11-08 12:04

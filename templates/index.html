@@ -3,62 +3,150 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sustainabytes - Medical Waste Logistics</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <meta name="theme-color" content="#f5f8f4">
+    <meta name="description" content="A clearer, smarter way to coordinate medical waste collection and responsible segregation.">
+    <title>Sustainabytes | Waste operations, in balance</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../statics/css/style.css">
+    <script src="../statics/js/script.js" defer></script>
 </head>
 <body>
-    <div class="container">
-        <h1>Smart Medical Waste Routing & Segregation</h1>
-        
-        <div class="form-section">
-            <h2>Log New Waste for Pickup</h2>
-            <form action="/log_waste" method="POST">
-                <input type="text" name="facility_name" placeholder="Clinic/Hospital Name" required>
-                
-                <select name="waste_category" required>
-                    <option value="" disabled selected>Select Waste Category</option>
-                    <option value="Yellow (Infectious)">Yellow (Infectious)</option>
-                    <option value="Red (Recyclable Contaminated)">Red (Recyclable Contaminated)</option>
-                    <option value="Blue (Glassware)">Blue (Glassware)</option>
-                    <option value="White (Sharps)">White (Sharps)</option>
-                </select>
-                
-                <input type="number" step="0.1" name="weight" placeholder="Weight (kg)" required>
-                <button type="submit">Submit Request</button>
-            </form>
-        </div>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <a class="brand" href="#overview" aria-label="Sustainabytes home">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" fill="none"><path d="M25.2 6.7C14.3 6.8 7.5 10.1 7.5 18.1c0 3.3 2.2 5.4 5.2 5.4 7.9 0 11.6-7.4 12.5-16.8Z" fill="currentColor"/><path d="M6.5 25.7c3.4-5.7 8-9.2 14.3-12.4" stroke="#173D2C" stroke-width="2.1" stroke-linecap="round"/></svg>
+                </span>
+                <span class="brand-name">sustainabytes<span>.</span></span>
+            </a>
+            <div class="nav-label">WORKSPACE</div>
+            <nav class="side-nav" aria-label="Main navigation">
+                <a class="nav-link active" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="4" rx="1.5"/><rect x="13.5" y="9.5" width="7" height="11" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Overview</span></a>
+                <a class="nav-link" href="#new-request"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New pickup</span></a>
+                <a class="nav-link" href="#materials"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12.1V21"/></svg><span>Material streams</span></a>
+                <a class="nav-link" href="#queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>Dispatch queue</span><span class="nav-count" id="nav-count">0</span></a>
+            </nav>
+            <div class="sidebar-bottom">
+                <div class="sidebar-tip"><span class="tip-icon" aria-hidden="true">✳</span><p>Better segregation starts with a single, clear log.</p><a href="#new-request">Log a pickup <span aria-hidden="true">↗</span></a></div>
+                <div class="workspace-user"><span class="avatar">S</span><span class="user-copy"><strong>Operations team</strong><small>Workspace admin</small></span><span class="user-menu" aria-hidden="true">···</span></div>
+            </div>
+        </aside>
 
-        <div>
-            <h2>Active Dispatch Queue</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Facility</th>
-                        <th>Category</th>
-                        <th>Weight (kg)</th>
-                        <th>Status</th>
-                        <th>Logged At</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for log in logs %}
-                    <tr>
-                        <td>{{ log.Request_ID }}</td>
-                        <td>{{ log.Facility_Name }}</td>
-                        <td>{{ log.Waste_Category }}</td>
-                        <td>{{ log.Weight_kg }}</td>
-                        <td>{{ log.Status }}</td>
-                        <td>{{ log.Timestamp }}</td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="6" style="text-align: center; color: #6c757d;">No active requests. Fleet is on standby.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+        <main class="main-content">
+            <header class="topbar">
+                <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong>Overview</strong></div>
+                <div class="topbar-right"><span class="live-status"><span></span> <span id="connection-label">All systems operational</span></span><span class="topbar-divider"></span><time class="today-label" id="current-datetime"></time></div>
+            </header>
+            <div class="page-content">
+                <section class="welcome-section" id="overview">
+                    <div class="welcome-copy">
+                        <div class="eyebrow"><span class="eyebrow-line"></span> MEDICAL WASTE OPERATIONS</div>
+                        <h1>Good care goes<br><span>beyond the clinic.</span></h1>
+                        <p>Keep collections moving and every material on the right path.</p>
+                    </div>
+                    <a class="button button-primary welcome-cta" href="#new-request"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log a pickup</a>
+                    <div class="welcome-orbit orbit-one"></div><div class="welcome-orbit orbit-two"></div>
+                    <div class="welcome-leaf" aria-hidden="true"><svg viewBox="0 0 120 120" fill="none"><path d="M99 18C58 19 28 31 28 62c0 15 10 25 24 25 30 0 43-28 47-69Z" fill="currentColor" opacity=".92"/><path d="M18 104c13-23 32-39 58-52" stroke="white" stroke-width="4" stroke-linecap="round" opacity=".82"/><path d="M50 71c-3-15-1-26 5-36M63 61c12-2 22-1 32 2" stroke="white" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg></div>
+                </section>
+
+                <div class="notice notice-error" id="error-notice" role="alert" hidden><span class="notice-icon" aria-hidden="true">!</span><span id="error-message"></span></div>
+                <div class="notice notice-success" id="success-notice" role="status" hidden><span class="notice-icon" aria-hidden="true">✓</span><span id="success-message"></span></div>
+
+                <section class="stats-grid" aria-label="Operations summary">
+                    <article class="stat-card stat-highlight"><div class="stat-top"><span class="stat-icon icon-mint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5h16M6.5 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M8 12h8M8 16h5"/></svg></span><span class="stat-kicker">NEEDS ATTENTION</span></div><div class="stat-value" id="pending-count">0</div><div class="stat-caption">Open pickups <span class="stat-dot"></span> ready for dispatch</div><div class="stat-spark spark-mint" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+                    <article class="stat-card"><div class="stat-top"><span class="stat-icon icon-lime" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5v17M17 7.5c0-2-2-3.5-5-3.5s-5 1.5-5 3.5 2 3.5 5 4.5 5 2.5 5 4.5-2 3.5-5 3.5-5-1.5-5-3.5"/></svg></span><span class="stat-kicker">TOTAL DIVERTED</span></div><div class="stat-value"><span id="total-weight">0.0</span><span class="stat-unit">kg</span></div><div class="stat-caption">Material logged across all pickups</div><div class="stat-accent accent-lime" aria-hidden="true"></div></article>
+                    <article class="stat-card"><div class="stat-top"><span class="stat-icon icon-peach" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/><circle cx="12" cy="12" r="9"/></svg></span><span class="stat-kicker">COMPLETED</span></div><div class="stat-value" id="completed-count">0</div><div class="stat-caption">Pickups collected &amp; segregated</div><div class="stat-accent accent-peach" aria-hidden="true"></div></article>
+                    <article class="stat-card"><div class="stat-top"><span class="stat-icon icon-lavender" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7" r="3.5"/><path d="M17 11a3.5 3.5 0 1 0 0-7M21 20v-1.5a4 4 0 0 0-3-3.87"/></svg></span><span class="stat-kicker">FACILITIES</span></div><div class="stat-value" id="facility-count">0</div><div class="stat-caption">Care teams in the network</div><div class="stat-accent accent-lavender" aria-hidden="true"></div></article>
+                </section>
+
+                <section class="operations-grid" id="new-request">
+                    <article class="panel request-panel">
+                        <div class="panel-heading"><div><div class="section-label">QUICK ACTION</div><h2>Schedule a collection</h2><p>Tell us what needs picking up. We’ll take it from here.</p></div><span class="heading-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></div>
+                        <form class="request-form" id="request-form">
+                            <div class="form-row">
+                                <label class="field"><span>Facility name <span class="required-mark">*</span></span><span class="input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17M5.5 20.5V6.8L12 3.5l6.5 3.3v13M9 10h.01M15 10h.01M9 14h.01M15 14h.01M10 20.5v-3h4v3"/></svg><input type="text" name="facility_name" placeholder="e.g. Greenview Medical Centre" maxlength="120" autocomplete="organization" required></span></label>
+                                <label class="field"><span>Waste category <span class="required-mark">*</span></span><span class="input-wrap select-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M9 4V2.5h6V4M8.5 9h7M8.5 13h7M8.5 17h4"/></svg><select name="waste_category" required><option value="" disabled selected>Choose waste stream</option><option>Yellow (Infectious)</option><option>Red (Recyclable Contaminated)</option><option>Blue (Glassware)</option><option>White (Sharps)</option></select></span></label>
+                            </div>
+                            <div class="location-field field">
+                                <label for="pickup-location">Pickup location <span class="required-mark">*</span></label>
+                                <div class="location-control-row">
+                                    <span class="input-wrap location-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><input id="pickup-location" type="text" name="location" placeholder="Street address, area, city or landmark" maxlength="240" autocomplete="street-address" required></span>
+                                    <button class="location-button" id="locate-button" type="button" aria-label="Use my current location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Use my location</span></button>
+                                </div>
+                                <input id="pickup-latitude" name="latitude" type="hidden">
+                                <input id="pickup-longitude" name="longitude" type="hidden">
+                                <span class="location-feedback" id="location-feedback" role="status">Address or GPS pin. GPS is used only when you tap the button.</span>
+                            </div>
+                            <label class="field schedule-field"><span>Pickup date &amp; time <span class="required-mark">*</span></span><span class="input-wrap schedule-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01"/></svg><input id="pickup-schedule" type="datetime-local" name="scheduled_at" required></span><span class="location-feedback">Choose when the collection team should arrive. Times use your local timezone.</span></label>
+                            <div class="form-row form-row-bottom">
+                                <label class="field weight-field"><span>Estimated weight <span class="required-mark">*</span></span><span class="input-wrap weight-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8l4 4v10H4V9l4-4Z"/><path d="M9 5V3h6v2M12 9v4l2.5 1.5"/></svg><input type="number" name="weight" placeholder="0.0" min="0.1" step="0.1" inputmode="decimal" required><span class="input-suffix">kg</span></span></label>
+                                <button class="button button-primary submit-button" type="submit"><span>Submit pickup request</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+                            </div>
+                        </form>
+                        <div class="form-footnote"><span aria-hidden="true">✓</span> Your request will appear in the dispatch queue right away.</div>
+                    </article>
+                    <aside class="panel segregation-panel" id="materials">
+                        <div class="seg-heading"><div class="section-label">MATERIAL SNAPSHOT</div><span class="seg-period">ALL TIME</span></div>
+                        <h2>Every stream, <span>accounted for.</span></h2><p class="seg-subtitle">A quick look at material moving through your network.</p>
+                        <div class="category-list" id="category-list"></div>
+                        <div class="location-coverage"><span class="coverage-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg> Pickup locations captured</span><strong><span id="location-count">0</span><span class="coverage-total"> / <span id="location-total">0</span></span></strong></div>
+                        <div class="seg-footer"><span class="seg-leaf" aria-hidden="true">✳</span><span>Segregate right. Recover more.</span></div>
+                    </aside>
+                </section>
+
+                <section class="panel queue-panel" id="queue">
+                    <div class="queue-heading">
+                        <div class="queue-title"><div class="section-label">LIVE OPERATIONS</div><h2>Dispatch queue <span class="queue-total" id="queue-total">0</span></h2><p>Track every request from intake to collection.</p></div>
+                        <div class="queue-controls">
+                            <label class="search-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><input id="queue-search" type="search" placeholder="Search requests..." aria-label="Search dispatch queue"></label>
+                            <label class="filter-wrap"><span class="visually-hidden">Filter by status</span><select id="queue-filter" aria-label="Filter by status"><option value="all">All statuses</option><option value="pending">Awaiting pickup</option><option value="completed">Collected</option></select></label>
+                            <label class="filter-wrap date-filter"><span class="visually-hidden">Filter by pickup date</span><select id="date-filter" aria-label="Filter by pickup date"><option value="all">Any pickup date</option><option value="today">Today</option><option value="7">Next 7 days</option><option value="30">Next 30 days</option></select></label>
+                            <button class="tool-button refresh-button" id="refresh-queue" type="button" aria-label="Refresh dispatch queue" title="Refresh queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 11.6-2L20 12M4 12l2.9 5a7 7 0 0 0 11.6-2"/></svg><span>Refresh</span></button>
+                            <button class="tool-button export-button" id="export-queue" type="button" aria-label="Export visible requests to CSV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 16v4h14v-4"/></svg><span>Export CSV</span></button>
+                            <button class="tool-button print-button" id="print-dashboard" type="button" aria-label="Print dashboard" title="Print dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7zM17.5 11h.01"/></svg></button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table><thead><tr><th scope="col">REQUEST</th><th scope="col">FACILITY</th><th scope="col">PICKUP LOCATION</th><th scope="col">WASTE STREAM</th><th scope="col">WEIGHT</th><th scope="col">STATUS</th><th scope="col">PICKUP / ACTIVITY</th><th scope="col">ACTIONS</th></tr></thead>
+                            <tbody id="queue-rows"></tbody>
+                        </table>
+                    </div>
+                    <div class="queue-footer"><span>Showing <strong id="visible-count">0</strong> of <span id="total-count">0</span> requests</span><span class="secure-note"><i aria-hidden="true"></i> <span id="storage-mode">Connecting to your workspace…</span></span></div>
+                </section>
+                <footer class="page-footer"><span>Designed for a healthier planet and the people who care for it.</span><span class="footer-brand">SUSTAINABYTES <span>©</span> <span id="current-year">2026</span></span></footer>
+            </div>
+        </main>
+        <dialog class="edit-dialog" id="edit-dialog" aria-labelledby="edit-dialog-title">
+            <form class="edit-form" id="edit-form">
+                <div class="dialog-heading">
+                    <div>
+                        <div class="section-label">REQUEST MANAGEMENT</div>
+                        <h2 id="edit-dialog-title">Edit pickup request</h2>
+                        <p>Changes are saved to your workspace storage.</p>
+                    </div>
+                    <button class="dialog-close" id="close-edit" type="button" aria-label="Close edit form">×</button>
+                </div>
+                <div class="notice notice-error edit-error" id="edit-error" role="alert" hidden>
+                    <span class="notice-icon" aria-hidden="true">!</span>
+                    <span id="edit-error-message"></span>
+                </div>
+                <div class="form-row">
+                    <label class="field"><span>Facility name <span class="required-mark">*</span></span><span class="input-wrap"><input id="edit-facility" type="text" name="facility_name" maxlength="120" autocomplete="organization" required></span></label>
+                    <label class="field"><span>Waste category <span class="required-mark">*</span></span><span class="input-wrap select-wrap"><select id="edit-category" name="waste_category" required><option>Yellow (Infectious)</option><option>Red (Recyclable Contaminated)</option><option>Blue (Glassware)</option><option>White (Sharps)</option></select></span></label>
+                </div>
+                <label class="field"><span>Pickup location <span class="required-mark">*</span></span><span class="input-wrap"><input id="edit-location" type="text" name="location" maxlength="240" autocomplete="street-address" required></span></label>
+                <input id="edit-latitude" name="latitude" type="hidden">
+                <input id="edit-longitude" name="longitude" type="hidden">
+                <label class="field"><span>Pickup date &amp; time <span class="required-mark">*</span></span><span class="input-wrap"><input id="edit-schedule" type="datetime-local" name="scheduled_at" required></span></label>
+                <label class="field"><span>Estimated weight (kg) <span class="required-mark">*</span></span><span class="input-wrap"><input id="edit-weight" type="number" name="weight" min="0.1" step="0.1" inputmode="decimal" required></span></label>
+                <div class="dialog-actions">
+                    <button class="dialog-button" id="cancel-edit" type="button">Cancel</button>
+                    <button class="button button-primary" type="submit"><span>Save changes</span></button>
+                </div>
+            </form>
+        </dialog>
     </div>
 </body>
 </html>
